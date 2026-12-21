@@ -1,0 +1,21 @@
+// Настройки из YAML-файла. Поддерживается плоский формат "ключ: значение" (комментарии #, значения в кавычках),
+// без вложенности и списков: этого достаточно для настроек и не тянет внешние библиотеки.
+#ifndef CONFIG_H_
+#define CONFIG_H_
+
+#include <string>
+
+struct Config {
+    std::string rtsp_url;                       // обязательно: rtsp://192.168.1.10/stream=1
+    std::string udp_ip;                         // обязательно: IP получателя рамок
+    int udp_port = 0;                           // обязательно: порт получателя (msposd-plus: 5001)
+    std::string model = "model/yolov8n_416.rknn";  // путь к .rknn (относительно папки программы)
+    float conf = 0.25f;                         // минимальная уверенность (0..1)
+    bool tcp = false;                           // RTSP через TCP
+    bool verbose = false;                       // печатать каждую рамку
+};
+
+// Читает и проверяет файл. false: ошибка, причина в *err.
+bool LoadConfig(const std::string& path, Config* cfg, std::string* err);
+
+#endif

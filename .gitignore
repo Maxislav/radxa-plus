@@ -1,0 +1,30 @@
+# Окружения Python (воссоздаются, см. CLAUDE.md)
+.venv/
+.venv-rknn/
+
+# Сторонние репозитории: клонируются отдельно (команды и коммиты в CLAUDE.md, раздел "Восстановление")
+rknn_model_zoo/
+third_party_ultralytics_yolov8/
+
+# Артефакты сборки radxa_detector
+radxa_detector/build/
+radxa_detector/install/
+radxa_detector/sysroot/
+
+# Большие данные и промежуточные модели (воссоздаются скриптами из scripts/)
+hlam/
+models/
+
+# Локальное и личное
+.vscode/
+.codemie/
+docs/codemie/
+
+# Кэши и результаты запусков
+__pycache__/
+*.pyc
+out.jpg
+result/
+
+# Локальный скрипт восстановления хоста после инцидента с apt
+radxa_detector/recover-host-python.sh
