@@ -11,7 +11,9 @@
 
 class RtspSource {
 public:
-    RtspSource(const std::string& url, int width, int height, bool tcp);
+    // user/password необязательны; передаются в rtspsrc как свойства (не в URL), поэтому спецсимволы в пароле безопасны.
+    RtspSource(const std::string& url, int width, int height, bool tcp,
+               const std::string& user = "", const std::string& password = "");
     ~RtspSource();
 
     // Запускает конвейер. false при ошибке построения.
@@ -26,6 +28,7 @@ private:
     std::string url_;
     int width_, height_;
     bool tcp_;
+    std::string user_, password_;
     GstElement* pipeline_ = nullptr;
     GstElement* sink_ = nullptr;
     std::vector<unsigned char> frame_;

@@ -13,9 +13,16 @@ struct Config {
     float conf = 0.25f;                         // минимальная уверенность (0..1)
     bool tcp = false;                           // RTSP через TCP
     bool verbose = false;                       // печатать каждую рамку
+    std::string rtsp_user;                      // логин камеры (из .env или переменной RTSP_USER), необязательно
+    std::string rtsp_password;                  // пароль камеры (RTSP_PASSWORD), в config.yml не хранится
 };
 
 // Читает и проверяет файл. false: ошибка, причина в *err.
 bool LoadConfig(const std::string& path, Config* cfg, std::string* err);
+
+// Логин и пароль RTSP: сначала переменные окружения RTSP_USER и RTSP_PASSWORD, затем файл .env
+// (строки KEY=VALUE). Отсутствие файла не ошибка (камера без авторизации). Логин без пароля или
+// наоборот считается ошибкой. Пароль нигде не печатается.
+bool LoadCredentials(const std::string& env_path, Config* cfg, std::string* err);
 
 #endif

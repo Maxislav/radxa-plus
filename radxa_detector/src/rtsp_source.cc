@@ -5,8 +5,9 @@
 #include <cstdio>
 #include <cstring>
 
-RtspSource::RtspSource(const std::string& url, int width, int height, bool tcp)
-    : url_(url), width_(width), height_(height), tcp_(tcp)
+RtspSource::RtspSource(const std::string& url, int width, int height, bool tcp, const std::string& user,
+                       const std::string& password)
+    : url_(url), width_(width), height_(height), tcp_(tcp), user_(user), password_(password)
 {
     gst_init(nullptr, nullptr);
 }
@@ -19,7 +20,7 @@ bool RtspSource::Open()
     // videoscale приводит кадр к width x height (для 16:9 источника получится 416x234).
     char desc[2048];
     snprintf(desc, sizeof(desc),
-             "rtspsrc location=\"%s\" latency=0 %s ! rtph264depay ! h264parse ! decodebin ! "
+             "rtspsrc name=src location=\"%s\" latency=0 %s ! rtph264depay ! h264parse ! decodebin ! "
              "videoconvert ! videoscale ! video/x-raw,format=RGB,width=%d,height=%d ! "
              "appsink name=sink sync=false max-buffers=1 drop=true",
              url_.c_str(), tcp_ ? "protocols=tcp" : "", width_, height_);
@@ -34,6 +35,14 @@ bool RtspSource::Open()
     if (err) g_error_free(err);
 
     sink_ = gst_bin_get_by_name(GST_BIN(pipeline_), "sink");
+    if (!user_.empty()) {
+        // логин и пароль задаём свойствами элемента: не попадают в строку конвейера, URL и сообщения об ошибках
+        GstElement* src = gst_bin_get_by_name(GST_BIN(pipeline_), "src");
+        if (src) {
+            g_object_set(src, "user-id", user_.c_str(), "user-pw", password_.c_str(), NULL);
+            gst_object_unref(src);
+        }
+    }
     if (gst_element_set_state(pipeline_, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
         fprintf(stderr, "не удалось запустить конвейер\n");
         Close();

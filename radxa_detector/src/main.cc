@@ -59,6 +59,10 @@ int main(int argc, char** argv)
         fprintf(stderr, "ошибка настроек: %s\n(файл: %s/config.yml)\n", err.c_str(), dir.c_str());
         return 2;
     }
+    if (!LoadCredentials(".env", &cfg, &err)) {
+        fprintf(stderr, "ошибка авторизации: %s\n", err.c_str());
+        return 2;
+    }
     const std::string& rtsp = cfg.rtsp_url;
     const std::string& model = cfg.model;
     const float conf = cfg.conf;
@@ -66,6 +70,8 @@ int main(int argc, char** argv)
     setvbuf(stdout, nullptr, _IOLBF, 0);
     printf("настройки: rtsp=%s udp=%s:%d model=%s conf=%.2f tcp=%d\n", rtsp.c_str(), cfg.udp_ip.c_str(),
            cfg.udp_port, model.c_str(), conf, (int)tcp);
+    if (cfg.rtsp_user.empty()) printf("авторизация RTSP: не задана\n");
+    else printf("авторизация RTSP: пользователь %s, пароль задан\n", cfg.rtsp_user.c_str());
 
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
@@ -81,7 +87,7 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    RtspSource source(rtsp, FRAME_W, FRAME_H, tcp);
+    RtspSource source(rtsp, FRAME_W, FRAME_H, tcp, cfg.rtsp_user, cfg.rtsp_password);
     uint32_t frame_id = 0;
     bool opened = false;
 

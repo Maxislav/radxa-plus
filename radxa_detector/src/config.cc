@@ -1,6 +1,9 @@
 #include "config.h"
 
+#include <sys/stat.h>
+
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -113,5 +116,54 @@ bool LoadConfig(const std::string& path, Config* cfg, std::string* err)
         return false;
     }
     *cfg = c;
+    return true;
+}
+
+// Значение из .env: кавычки убираются, но '#' внутри пароля сохраняется (комментарии только на отдельной строке).
+static std::string EnvValue(const std::string& raw)
+{
+    std::string v = Trim(raw);
+    if (v.size() >= 2 && (v[0] == '"' || v[0] == '\'') && v[v.size() - 1] == v[0]) return v.substr(1, v.size() - 2);
+    return v;
+}
+
+bool LoadCredentials(const std::string& env_path, Config* cfg, std::string* err)
+{
+    std::string user, pass;
+    bool have_user = false, have_pass = false;
+
+    std::ifstream f(env_path.c_str());
+    if (f) {
+        struct stat st;
+        if (stat(env_path.c_str(), &st) == 0 && (st.st_mode & 077) != 0)
+            fprintf(stderr, "предупреждение: %s доступен другим пользователям, выполните chmod 600 %s\n", env_path.c_str(), env_path.c_str());
+        std::string line;
+        while (std::getline(f, line)) {
+            std::string t = Trim(line);
+            if (t.empty() || t[0] == '#') continue;
+            if (t.compare(0, 7, "export ") == 0) t = Trim(t.substr(7));
+            size_t eq = t.find('=');
+            if (eq == std::string::npos) continue;
+            std::string key = Trim(t.substr(0, eq));
+            std::string val = EnvValue(t.substr(eq + 1));
+            if (key == "RTSP_USER") { user = val; have_user = true; }
+            else if (key == "RTSP_PASSWORD") { pass = val; have_pass = true; }
+        }
+    }
+
+    // переменные окружения (например, заданные systemd) важнее файла
+    const char* eu = getenv("RTSP_USER");
+    const char* ep = getenv("RTSP_PASSWORD");
+    if (eu) { user = eu; have_user = true; }
+    if (ep) { pass = ep; have_pass = true; }
+
+    if (user.empty()) have_user = false;
+    if (pass.empty()) have_pass = false;
+    if (have_user != have_pass) {
+        *err = std::string("нужно задать и RTSP_USER, и RTSP_PASSWORD (задан только ") + (have_user ? "логин" : "пароль") + ")";
+        return false;
+    }
+    cfg->rtsp_user = user;
+    cfg->rtsp_password = pass;
     return true;
 }

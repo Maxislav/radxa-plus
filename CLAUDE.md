@@ -103,3 +103,5 @@ radxa_detector/fetch-gst-sysroot.sh && radxa_detector/build.sh
 
 Тестовое видео (`hlam/`) в репозиторий не входит.
 
+**Авторизация RTSP:** логин и пароль в `.env` рядом с бинарником (`RTSP_USER`, `RTSP_PASSWORD`), шаблон `radxa_detector/.env.example`. `.env` в `.gitignore`, никогда не коммитить и не печатать пароль. Код: `LoadCredentials` в `src/config.cc` (переменные окружения важнее файла, `#` в пароле допустим, предупреждение при правах шире 600); пароль передаётся в `rtspsrc` свойствами `user-id`/`user-pw` в `src/rtsp_source.cc`, а не в URL. На плате: `chown rknn:rknn` и `chmod 600` (см. `README_RADXA.md`).
+

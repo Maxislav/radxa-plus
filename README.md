@@ -44,6 +44,21 @@ tcp: false                               # optional, RTSP over TCP
 verbose: false                           # optional, print every box
 ```
 
+### Camera credentials
+
+If the camera's RTSP stream needs authentication, put the login and password in a `.env` file next to the binary
+(never in `config.yml` or in the URL):
+
+```shell
+cp radxa_detector/.env.example .env     # on the board, next to the binary
+chmod 600 .env
+# RTSP_USER=admin
+# RTSP_PASSWORD=your-password
+```
+
+`.env` is git-ignored; only `.env.example` is committed. The password is passed to GStreamer as a property (not in the URL),
+so special characters need no escaping, and it is never printed. Environment variables `RTSP_USER` / `RTSP_PASSWORD` override the file.
+
 ## UDP format
 
 Each datagram is a plain list of 12-byte records with no header; all fields are big-endian `u16`:

@@ -28,3 +28,8 @@ result/
 
 # Локальный скрипт восстановления хоста после инцидента с apt
 radxa_detector/recover-host-python.sh
+
+# Секреты (логин и пароль RTSP): никогда не коммитить; в git только шаблон .env.example
+.env
+*.env
+!.env.example

@@ -51,6 +51,8 @@ target_link_libraries(${PROJECT_NAME} Threads::Threads)
 
 install(TARGETS ${PROJECT_NAME} DESTINATION .)
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/config.yml DESTINATION .)
+# только шаблон; настоящий .env с паролем создаётся на плате и в git/install не попадает
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/.env.example DESTINATION .)
 install(FILES ${ZOO_YOLOV8}/model/coco_80_labels_list.txt DESTINATION model)
 file(GLOB RKNN_FILES "${CMAKE_CURRENT_SOURCE_DIR}/model/*.rknn")
 install(FILES ${RKNN_FILES} DESTINATION model)
