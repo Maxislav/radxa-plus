@@ -23,7 +23,7 @@ RTSP (H.264) -> GStreamer -> 416x234 RGB -> letterbox 416x416 -> YOLOv8n INT8 on
 | Path | Purpose |
 |---|---|
 | `radxa_detector/` | C++ application for the board (CMake, cross-compile, config, deploy docs) |
-| `radxa_detector/config.yml` | Runtime settings (no command-line flags are used) |
+| `radxa_detector/config.yml` | Runtime settings in YAML (command-line flags are not used) |
 | `radxa_detector/README_RADXA.md` | Copy to the board, permissions, systemd autostart, troubleshooting |
 | `scripts/` | Host tools: model export, reference inference, web UI, UDP receiver |
 | `CLAUDE.md` | Detailed project notes and commands |
@@ -32,7 +32,9 @@ Not in git (see `.gitignore`): virtual environments, third-party clones, models,
 
 ## Configuration
 
-The app reads `config.yml` next to the binary. There are no command-line flags.
+Command-line flags are **not used**. Instead, the app reads all of its settings from a YAML file,
+`config.yml`, located next to the binary. Edit the file and restart the app to apply changes.
+Passing any argument makes the app print a message and exit with an error.
 
 ```yaml
 rtsp_url: rtsp://192.168.1.10/stream=1   # H.264 stream
