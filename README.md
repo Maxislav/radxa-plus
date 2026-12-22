@@ -7,6 +7,14 @@ msposd-plus (`osd.c`, port 5001).
 > **Status:** the C++ app cross-compiles to an aarch64 binary and the models were verified on the host (ONNX).
 > It has **not been run on a board yet**, so NPU speed, INT8 accuracy and the hardware H.264 decoder are untested.
 
+## Example
+
+![YOLOv8n detections on a road video: cars, a person and a motorcycle with boxes, confidence and inference time](docs/example-video.png)
+
+The screenshot comes from the host web UI running on a video file (`scripts/web_yolov8n.py --video`). Each detected
+object gets a green box with its COCO class and confidence. The top-left corner shows the number of objects and the
+inference time per frame. On the board the same boxes are sent over UDP instead of being drawn.
+
 ## How it works
 
 ```
