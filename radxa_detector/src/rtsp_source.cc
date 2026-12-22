@@ -17,7 +17,7 @@ RtspSource::~RtspSource() { Close(); }
 bool RtspSource::Open()
 {
     // decodebin выберет mppvideodec (VPU RK3566), если установлен gstreamer-rockchip, иначе avdec_h264.
-    // videoscale приводит кадр к width x height (для 16:9 источника получится 416x234).
+    // videoscale приводит кадр к width x height (для 16:9 источника получится 480x270).
     char desc[2048];
     snprintf(desc, sizeof(desc),
              "rtspsrc name=src location=\"%s\" latency=0 %s ! rtph264depay ! h264parse ! decodebin ! "

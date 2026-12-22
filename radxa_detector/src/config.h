@@ -9,7 +9,7 @@ struct Config {
     std::string rtsp_url;                       // обязательно: rtsp://192.168.1.10/stream=1
     std::string udp_ip;                         // обязательно: IP получателя рамок
     int udp_port = 0;                           // обязательно: порт получателя (msposd-plus: 5001)
-    std::string model = "model/yolov8n_416.rknn";  // путь к .rknn (относительно папки программы)
+    std::string model = "model/yolov8n_480.rknn";  // путь к .rknn (относительно папки программы)
     float conf = 0.25f;                         // минимальная уверенность (0..1)
     bool tcp = false;                           // RTSP через TCP
     bool verbose = false;                       // печатать каждую рамку

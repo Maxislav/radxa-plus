@@ -11,10 +11,10 @@
 ```shell
 cd ~/Projects/my-radxa/radxa_detector
 ./build.sh     # результат: install/rknn_rtsp_detector/ (бинарник, lib/, model/)
-ls install/rknn_rtsp_detector/model    # должны быть coco_80_labels_list.txt и yolov8n_416.rknn
+ls install/rknn_rtsp_detector/model    # должны быть coco_80_labels_list.txt и yolov8n_480.rknn
 ```
 
-Если `yolov8n_416.rknn` нет, положите его в `radxa_detector/model/` (получается из `models/rknn/yolov8n_416.rknn`) и повторите `./build.sh`.
+Если `yolov8n_480.rknn` нет, положите его в `radxa_detector/model/` (получается из `models/rknn/yolov8n_480.rknn`) и повторите `./build.sh`.
 
 ## 1. Проверка платы
 
@@ -71,7 +71,7 @@ ssh -t $BOARD 'sudo mkdir -p /opt/rknn_rtsp_detector && sudo cp -a /tmp/rknn_rts
   config.yml                    настройки (rtsp, udp, модель)
   lib/librknnrt.so, librga.so
   model/coco_80_labels_list.txt
-  model/yolov8n_416.rknn
+  model/yolov8n_480.rknn
 ```
 
 ## 3. Права
@@ -130,7 +130,7 @@ sudo chmod 600 /opt/rknn_rtsp_detector/.env   # читать может толь
 rtsp_url: rtsp://192.168.1.10/stream=1     # поток H.264
 udp_ip: 192.168.1.10                       # куда слать рамки
 udp_port: 5001                             # порт приёмника (msposd-plus: 5001)
-model: model/yolov8n_416.rknn
+model: model/yolov8n_480.rknn
 conf: 0.25
 tcp: false
 verbose: false
@@ -142,7 +142,7 @@ verbose: false
 |---|---|
 | `rtsp_url` | адрес потока H.264 (обязательно, начинается с `rtsp://`) |
 | `udp_ip`, `udp_port` | куда слать рамки (обязательно). Если приёмник на этой же плате, `udp_ip: 127.0.0.1` |
-| `model` | путь к `.rknn` (относительно папки программы), по умолчанию `model/yolov8n_416.rknn` |
+| `model` | путь к `.rknn` (относительно папки программы), по умолчанию `model/yolov8n_480.rknn` |
 | `conf` | минимальная уверенность 0..1, по умолчанию 0.25 (ниже внутреннего порога опустить нельзя) |
 | `tcp` | `true`: RTSP по TCP, надёжнее по Wi-Fi; по умолчанию `false` |
 | `verbose` | `true`: печатать каждую рамку |

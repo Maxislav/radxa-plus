@@ -1,7 +1,7 @@
-"""Экспорт yolov8n.pt в ONNX для RKNN (форк airockchip: 3 группы выходов, без DFL), вход IMGSZxIMGSZ (по умолчанию 416).
+"""Экспорт yolov8n.pt в ONNX для RKNN (форк airockchip: 3 группы выходов, без DFL), вход IMGSZxIMGSZ (по умолчанию 480).
 
 Запуск (из корня проекта):
-    .venv/bin/python scripts/export_yolov8n_rknn.py [imgsz]      # по умолчанию 416, кратно 32
+    .venv/bin/python scripts/export_yolov8n_rknn.py [imgsz]      # по умолчанию 480, кратно 32
 Результат: models/rknn/<imgsz>/yolov8n.onnx (не затирает другие размеры и models/yolov8n_*.onnx с выходом [1, 84, N]).
 Дальше (в .venv-rknn): rknn_model_zoo/examples/yolov8/python/convert.py models/rknn/<imgsz>/yolov8n.onnx rk3566 i8 models/rknn/yolov8n_<imgsz>.rknn
 """
@@ -22,7 +22,7 @@ torch.onnx.export = functools.partial(torch.onnx.export, dynamo=False)
 
 from ultralytics import YOLO  # noqa: E402
 
-IMGSZ = int(sys.argv[1]) if len(sys.argv) > 1 else 416
+IMGSZ = int(sys.argv[1]) if len(sys.argv) > 1 else 480
 
 # экспорт кладёт .onnx рядом с весами, поэтому каждый размер экспортируем из своей папки
 WORK = ROOT / "models" / "rknn" / str(IMGSZ)

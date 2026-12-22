@@ -14,8 +14,8 @@
 #include "udp_sender.h"
 #include "yolov8.h"
 
-static const int FRAME_W = 416;
-static const int FRAME_H = 234;  // 16:9 (416x234)
+static const int FRAME_W = 480;
+static const int FRAME_H = 270;  // 16:9 (480x270)
 // Приёмник (msposd-plus osd.c, DETECTION_SCALE) ждёт x, y, width и height в долях кадра 0..1000:
 // 1000 = вся ширина или высота видео. Разрешение детектора значения не имеет.
 static const int SCALE = 1000;
@@ -121,7 +121,7 @@ int main(int argc, char** argv)
             const object_detect_result& d = res.results[i];
             if (d.prop < conf) continue;
 
-            // рамка в пикселях кадра 416x234 -> доли кадра 0..1000 (округление к ближайшему)
+            // рамка в пикселях кадра 480x270 -> доли кадра 0..1000 (округление к ближайшему)
             int l = clampi(d.box.left, 0, FRAME_W), r = clampi(d.box.right, 0, FRAME_W);
             int t = clampi(d.box.top, 0, FRAME_H), b = clampi(d.box.bottom, 0, FRAME_H);
             if (r <= l || b <= t) continue;  // пустая рамка

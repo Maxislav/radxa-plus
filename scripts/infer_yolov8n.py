@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 
-IMGSZ = 416  # должен совпадать с размером, на который экспортирована модель
+IMGSZ = 480  # должен совпадать с размером, на который экспортирована модель
 MODEL_PATH = f"models/yolov8n_{IMGSZ}.onnx"
 IOU_THRESHOLD = 0.45
 DEFAULT_CONF = 0.35

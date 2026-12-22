@@ -10,10 +10,10 @@ msposd-plus (`osd.c`, port 5001).
 ## How it works
 
 ```
-RTSP (H.264) -> GStreamer -> 416x234 RGB -> letterbox 416x416 -> YOLOv8n INT8 on NPU -> UDP boxes
+RTSP (H.264) -> GStreamer -> 480x270 RGB -> letterbox 480x480 -> YOLOv8n INT8 on NPU -> UDP boxes
 ```
 
-- Input size is **416x416** (must be a multiple of 32 and identical in the export, the `.rknn` file and the code).
+- Input size is **480x480** (must be a multiple of 32 and identical in the export, the `.rknn` file and the code).
 - Inference and post-processing reuse the vendor code from
   [`rknn_model_zoo`](https://github.com/airockchip/rknn_model_zoo) (`examples/yolov8`), which is compiled in, not copied.
 - Classes: all 80 COCO classes.
@@ -40,7 +40,7 @@ Passing any argument makes the app print a message and exit with an error.
 rtsp_url: rtsp://192.168.1.10/stream=1   # H.264 stream
 udp_ip: 192.168.1.10                     # receiver of the boxes
 udp_port: 5001                           # msposd-plus listens on 5001
-model: model/yolov8n_416.rknn
+model: model/yolov8n_480.rknn
 conf: 0.25                               # optional, minimum confidence 0..1
 tcp: false                               # optional, RTSP over TCP
 verbose: false                           # optional, print every box
@@ -104,16 +104,16 @@ The binary needs **glibc >= 2.34** on the board (Debian 12 or newer). Check with
 ```shell
 python3 -m venv .venv && .venv/bin/pip install ultralytics onnx onnxslim onnxruntime opencv-python \
     matplotlib pandas seaborn pyyaml scipy tqdm psutil py-cpuinfo
-# board model: RKNN-optimised ONNX (3 output groups per scale) from the airockchip fork, input 416
-.venv/bin/python scripts/export_yolov8n_rknn.py 416        # -> models/rknn/416/yolov8n.onnx
+# board model: RKNN-optimised ONNX (3 output groups per scale) from the airockchip fork, input 480
+.venv/bin/python scripts/export_yolov8n_rknn.py 480        # -> models/rknn/480/yolov8n.onnx
 # host model: standard Ultralytics ONNX, output [1, 84, N], for the Python tools
-.venv/bin/python scripts/export_yolov8n.py 416             # -> models/yolov8n_416.onnx
+.venv/bin/python scripts/export_yolov8n.py 480             # -> models/yolov8n_480.onnx
 
 # convert to RKNN (INT8, rk3566) in a separate environment
 python3 -m venv .venv-rknn && .venv-rknn/bin/pip install rknn-toolkit2==2.5.0 "setuptools<81"
 cd rknn_model_zoo/examples/yolov8/python
-../../../../.venv-rknn/bin/python convert.py ../../../../models/rknn/416/yolov8n.onnx rk3566 i8 \
-    ../../../../models/rknn/yolov8n_416.rknn
+../../../../.venv-rknn/bin/python convert.py ../../../../models/rknn/480/yolov8n.onnx rk3566 i8 \
+    ../../../../models/rknn/yolov8n_480.rknn
 ```
 
 The `.rknn` file cannot run on the host (the RKNN simulator does not load it), so it can only be tested on the board.
@@ -134,6 +134,6 @@ the systemd service for autostart, and a troubleshooting table.
 
 ## Notes
 
-- Small or distant objects are detected poorly at 416x416 (for example, a person 25 px wide in a 1280x720 frame).
+- Small or distant objects are detected poorly at 480x480 (for example, a person 25 px wide in a 1280x720 frame).
   A larger input (such as 640x352) detects more but costs NPU time; re-export and re-convert for another size.
 - The Radxa Zero 3E has Ethernet only (no Wi-Fi). Connect it to the router with a cable or use a USB Wi-Fi adapter.

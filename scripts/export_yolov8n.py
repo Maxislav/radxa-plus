@@ -1,7 +1,7 @@
 """Экспорт yolov8n.pt (COCO) в ONNX со стандартным выходом [1, 84, N], без NMS.
 
 Запуск (из корня проекта):
-    .venv/bin/python scripts/export_yolov8n.py [imgsz]      # по умолчанию 416
+    .venv/bin/python scripts/export_yolov8n.py [imgsz]      # по умолчанию 480
 Результат: models/yolov8n_<imgsz>.onnx (файлы других размеров не затираются).
 """
 import shutil
@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ultralytics import YOLO
 
-IMGSZ = int(sys.argv[1]) if len(sys.argv) > 1 else 416  # кратно 32
+IMGSZ = int(sys.argv[1]) if len(sys.argv) > 1 else 480  # кратно 32
 OPSET = 12
 SIMPLIFY = True
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
