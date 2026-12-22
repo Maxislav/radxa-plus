@@ -2,6 +2,7 @@
 #ifndef RTSP_SOURCE_H_
 #define RTSP_SOURCE_H_
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,21 @@ public:
     // действителен до следующего вызова. false: таймаут, обрыв или EOS (нужен Close()+Open()).
     bool Read(image_buffer_t* img, int timeout_ms);
 
+    // Пишет в журнал разрешение входящего потока и выбранный декодер (вызывать после первого кадра).
+    void LogInfo();
+
+    // PTS последнего кадра (нс от начала потока), -1 если неизвестен.
+    long long LastPtsNs() const { return last_pts_ns_; }
+
+    // Свежесть кадра. Возраст: сколько миллисекунд кадр пролежал в приёмнике (appsink), пока мы занимались предыдущим.
+    // Чем меньше, тем свежее; по построению кадр всегда самый новый из пришедших.
+    double LastAgeMs() const { return last_age_ms_; }
+    // Сколько кадров пришло в приёмник за подключение и сколько из них мы взяли: разница = отброшено как устаревшие.
+    unsigned long long ArrivedFrames() const { return arrived_.load(); }
+    unsigned long long PulledFrames() const { return pulled_; }
+    // Вызывается из потока GStreamer (проба на входе appsink).
+    void NoteArrival();
+
 private:
     std::string url_;
     int width_, height_;
@@ -32,6 +48,11 @@ private:
     GstElement* pipeline_ = nullptr;
     GstElement* sink_ = nullptr;
     std::vector<unsigned char> frame_;
+    long long last_pts_ns_ = -1;
+    std::atomic<long long> last_arrival_ns_{0};
+    std::atomic<unsigned long long> arrived_{0};
+    unsigned long long pulled_ = 0;
+    double last_age_ms_ = 0;
 };
 
 #endif

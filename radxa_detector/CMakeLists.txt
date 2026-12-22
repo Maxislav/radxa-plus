@@ -25,6 +25,8 @@ set(CMAKE_INSTALL_RPATH "$ORIGIN/lib")
 add_executable(${PROJECT_NAME}
     src/main.cc
     src/config.cc
+    src/log.cc
+    src/time_sync.cc
     src/rtsp_source.cc
     src/udp_sender.cc
     ${ZOO_YOLOV8}/cpp/postprocess.cc
@@ -51,6 +53,7 @@ target_link_libraries(${PROJECT_NAME} Threads::Threads)
 
 install(TARGETS ${PROJECT_NAME} DESTINATION .)
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/config.yml DESTINATION .)
+install(PROGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/time_sync.sh DESTINATION .)
 # только шаблон; настоящий .env с паролем создаётся на плате и в git/install не попадает
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/.env.example DESTINATION .)
 install(FILES ${ZOO_YOLOV8}/model/coco_80_labels_list.txt DESTINATION model)

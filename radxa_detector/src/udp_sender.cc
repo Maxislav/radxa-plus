@@ -4,7 +4,11 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <cstdio>
+#include <cstring>
+
+#include "log.h"
 
 UdpSender::~UdpSender()
 {
@@ -16,12 +20,12 @@ bool UdpSender::Open(const std::string& ip, int port)
     addr_.sin_family = AF_INET;
     addr_.sin_port = htons((uint16_t)port);
     if (inet_pton(AF_INET, ip.c_str(), &addr_.sin_addr) != 1) {
-        fprintf(stderr, "неверный IP: %s\n", ip.c_str());
+        LOGE("неверный IP получателя: %s", ip.c_str());
         return false;
     }
     fd_ = socket(AF_INET, SOCK_DGRAM, 0);
     if (fd_ < 0) {
-        perror("socket");
+        LOGE("socket: %s", strerror(errno));
         return false;
     }
     return true;

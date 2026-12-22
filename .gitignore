@@ -33,3 +33,6 @@ radxa_detector/recover-host-python.sh
 .env
 *.env
 !.env.example
+
+# журналы детектора, скачанные с платы
+logs/

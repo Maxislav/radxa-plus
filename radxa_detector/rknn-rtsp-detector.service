@@ -1,0 +1,21 @@
+[Unit]
+Description=YOLOv8 RTSP detector (RKNN) to UDP
+# не ждём network-online: плата может стартовать без кабеля или раньше камеры, программа сама повторяет подключение
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=radxa
+Group=radxa
+SupplementaryGroups=video render
+WorkingDirectory=/opt/rknn_rtsp_detector
+ExecStart=/opt/rknn_rtsp_detector/rknn_rtsp_detector
+Restart=always
+RestartSec=5
+# библиотека RKNN пишет строку на каждый кадр в stdout; подробный журнал идёт в logs/detector.log
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

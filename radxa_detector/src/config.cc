@@ -88,6 +88,13 @@ bool LoadConfig(const std::string& path, Config* cfg, std::string* err)
         else if (k == "conf") ok = ParseNum<float>(v, &c.conf);
         else if (k == "tcp") ok = ParseBool(v, &c.tcp);
         else if (k == "verbose") ok = ParseBool(v, &c.verbose);
+        else if (k == "log_file") c.log_file = v;
+        else if (k == "reconnect_s") ok = ParseNum<int>(v, &c.reconnect_s);
+        else if (k == "trace_s") ok = ParseNum<int>(v, &c.trace_s);
+        else if (k == "test_image") c.test_image = v;
+        else if (k == "time_sync") ok = ParseBool(v, &c.time_sync);
+        else if (k == "time_sync_user") c.time_sync_user = v;
+        else if (k == "time_sync_key") c.time_sync_key = v;
         else fprintf(stderr, "предупреждение: неизвестная настройка '%s' в %s проигнорирована\n", k.c_str(), path.c_str());
         if (!ok) {
             *err = "неверное значение настройки " + k + ": '" + v + "'";
@@ -109,6 +116,14 @@ bool LoadConfig(const std::string& path, Config* cfg, std::string* err)
     }
     if (c.udp_port < 1 || c.udp_port > 65535) {
         *err = "udp_port должен быть от 1 до 65535";
+        return false;
+    }
+    if (c.trace_s < 0 || c.trace_s > 3600) {
+        *err = "trace_s должен быть от 0 до 3600";
+        return false;
+    }
+    if (c.reconnect_s < 1 || c.reconnect_s > 300) {
+        *err = "reconnect_s должен быть от 1 до 300";
         return false;
     }
     if (c.conf < 0.0f || c.conf > 1.0f) {
