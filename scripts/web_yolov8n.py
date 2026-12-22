@@ -6,6 +6,8 @@
 
 Видеофайл: сервер читает файл, рисует рамки и отдаёт браузеру MJPEG-поток (воспроизведение в реальном
 времени, если инференс не успевает, кадры пропускаются; в конце файл повторяется).
+Со страницы http://localhost:8000/live (в режиме камеры это главная) можно кнопкой выбрать видеофайл с
+компьютера: он играет в браузере, на сервер уходят только кадры, рамки рисует страница.
     .venv/bin/python scripts/web_yolov8n.py --video hlam/файл.mp4 [--port 8001]
 """
 import argparse
@@ -48,7 +50,9 @@ VIDEO_PAGE = """<!doctype html>
 <style>
   body { margin: 0; background: #111; color: #eee; font: 14px sans-serif; text-align: center; }
   img { width: __FRAME_W__px; max-width: 100vw; height: auto; margin-top: 8px; }
+  a { color: #8cf; }
 </style></head><body>
+<p><a href="/live">Выбрать свой видеофайл или камеру</a></p>
 <img src="/stream" alt="поток">
 </body></html>
 """.replace("__FRAME_W__", str(FRAME_WIDTH))
@@ -59,8 +63,15 @@ PAGE = """<!doctype html>
   body { margin: 0; background: #111; color: #eee; font: 14px sans-serif; text-align: center; }
   #wrap { position: relative; display: inline-block; margin-top: 12px; width: __FRAME_W__px; max-width: 100vw; }
   video { display: block; width: 100%; height: auto; }
-  canvas { display: block; position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  canvas { display: block; position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+  button { font: inherit; padding: 6px 14px; margin: 0 4px; cursor: pointer; }
+  #bar { margin-top: 12px; }
 </style></head><body>
+<div id="bar">
+  <button id="pick">Выбрать видеофайл...</button>
+  <button id="cam" hidden>Камера</button>
+  <input id="file" type="file" accept="video/*" hidden>
+</div>
 <div id="wrap"><video id="v" autoplay playsinline muted></video><canvas id="c"></canvas></div>
 <p id="s">Запуск камеры...</p>
 <script>
@@ -70,7 +81,14 @@ const ctx = c.getContext('2d');
 let frames = 0, scale = 1;
 const GRAB_W = __FRAME_W__, MIN_INTERVAL = 80;  // ширина отправляемого кадра (всегда ровно такая) и пауза между кадрами (мс)
 
+let fileMode = false, camStream = null;
+
 async function loop() {
+  // ждём, пока есть кадр; файл на паузе не отправляем
+  if (!v.videoWidth || v.readyState < 2 || (fileMode && (v.paused || v.ended))) {
+    setTimeout(loop, 100);
+    return;
+  }
   scale = GRAB_W / v.videoWidth;  // и уменьшаем, и увеличиваем, чтобы ширина была всегда GRAB_W
   grab.width = Math.round(v.videoWidth * scale); grab.height = Math.round(v.videoHeight * scale);
   grab.getContext('2d').drawImage(v, 0, 0, grab.width, grab.height);
@@ -109,10 +127,41 @@ function draw(objs) {
   }
 }
 
-navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15 } } }).then(stream => {
-  v.srcObject = stream;
-  v.onloadedmetadata = () => loop();
-}).catch(e => s.textContent = 'Нет доступа к камере: ' + e);
+const pick = document.getElementById('pick'), cam = document.getElementById('cam'), fileInput = document.getElementById('file');
+
+function clearBoxes() { ctx.clearRect(0, 0, c.width, c.height); frames = 0; }
+
+function startCamera() {
+  fileMode = false; cam.hidden = true;
+  if (v.src) { URL.revokeObjectURL(v.src); v.removeAttribute('src'); }
+  v.controls = false; v.loop = false; v.muted = true;
+  clearBoxes();
+  s.textContent = 'Запуск камеры...';
+  navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15 } } }).then(stream => {
+    camStream = stream;
+    v.srcObject = stream;
+    v.play();
+  }).catch(e => s.textContent = 'Нет доступа к камере: ' + e);
+}
+
+function startFile(file) {
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  v.srcObject = null;
+  if (v.src) URL.revokeObjectURL(v.src);
+  fileMode = true; cam.hidden = false;
+  clearBoxes();
+  v.src = URL.createObjectURL(file);  // файл не загружается на сервер: играет в браузере, на сервер уходят только кадры
+  v.controls = true; v.loop = true;
+  v.play();
+  s.textContent = 'Файл: ' + file.name;
+}
+
+pick.onclick = () => fileInput.click();
+cam.onclick = startCamera;
+fileInput.onchange = () => { if (fileInput.files[0]) startFile(fileInput.files[0]); fileInput.value = ''; };
+
+startCamera();
+loop();
 </script></body></html>
 """.replace("__QUALITY__", str(JPEG_QUALITY)).replace("__FRAME_W__", str(FRAME_WIDTH))
 
@@ -140,6 +189,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             page = VIDEO_PAGE if VIDEO else PAGE
             self._send(200, page.encode(), "text/html; charset=utf-8")
+        elif self.path == "/live":  # страница с камерой и выбором файла (доступна и при запуске с --video)
+            self._send(200, PAGE.encode(), "text/html; charset=utf-8")
         elif self.path == "/stream" and VIDEO:
             self._stream_video()
         else:
