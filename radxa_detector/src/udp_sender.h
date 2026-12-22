@@ -2,9 +2,10 @@
 //
 // Датаграмма = N записей по 12 байт, без заголовка, все поля big-endian u16:
 //   x, y, width, height, class_id, confidence
-// x, y, width, height заданы в системе координат 640x352 (DETECTION_SOURCE_* в osd.c),
-// confidence в промилле (0..1000). width и height не должны быть 0, иначе приёмник
-// отбросит всю датаграмму. Размер датаграммы <= 8192 байт.
+// x, y (левый и верхний край), width и height заданы в долях кадра 0..1000 (1000 = вся ширина или
+// высота, DETECTION_SCALE в osd.c), confidence в промилле 0..1000. Приёмник отбросит всю датаграмму,
+// если x, y, width или height больше 1000, width или height равны 0 либо confidence больше 1000.
+// Размер датаграммы <= 8192 байт.
 #ifndef UDP_SENDER_H_
 #define UDP_SENDER_H_
 

@@ -67,12 +67,13 @@ Each datagram is a plain list of 12-byte records with no header; all fields are 
 
 | Field | Meaning |
 |---|---|
-| `x`, `y` | top-left corner |
-| `width`, `height` | box size (must not be 0, otherwise the receiver drops the whole datagram) |
+| `x`, `y` | left and top edge, 0..1000 of the frame width / height (1000 = whole frame) |
+| `width`, `height` | box size, 1..1000 of the frame width / height (0 or above 1000 makes the receiver drop the whole datagram) |
 | `class_id` | COCO class index |
 | `confidence` | 0..1000 (per mille) |
 
-Coordinates are in a 640x352 space (the full frame is stretched onto it). Frames without detections send nothing;
+Positions and sizes are **fractions of the video frame, 0..1000** (`DETECTION_SCALE` in msposd-plus `osd.c`), so the
+detector's resolution does not matter. Frames without detections send nothing;
 more than 100 boxes are split into several datagrams of up to 100 records.
 Check what is sent with `python scripts/udp_receiver.py 5001`.
 

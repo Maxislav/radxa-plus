@@ -30,25 +30,36 @@ session = ort.InferenceSession(str(MODEL_PATH), providers=["CPUExecutionProvider
 lock = Lock()  # один инференс за раз
 VIDEO = None  # путь к видеофайлу, если запущен с --video
 STREAM_JPEG_QUALITY = 80
-STREAM_MAX_WIDTH = 960  # ширина кадра, который уходит в браузер
+FRAME_WIDTH = 640  # кадры для детекции и видеопотока всегда ровно такой ширины (высота по пропорциям)
+
+
+def to_frame_width(frame):
+    """Приводит кадр к ширине FRAME_WIDTH: уменьшает или увеличивает, пропорции сохраняются."""
+    h, w = frame.shape[:2]
+    if w == FRAME_WIDTH:
+        return frame
+    new_h = max(1, round(h * FRAME_WIDTH / w))
+    interp = cv2.INTER_AREA if w > FRAME_WIDTH else cv2.INTER_LINEAR
+    return cv2.resize(frame, (FRAME_WIDTH, new_h), interpolation=interp)
+
 
 VIDEO_PAGE = """<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><title>YOLOv8n видео</title>
 <style>
   body { margin: 0; background: #111; color: #eee; font: 14px sans-serif; text-align: center; }
-  img { max-width: 100vw; max-height: 94vh; margin-top: 8px; }
+  img { width: __FRAME_W__px; max-width: 100vw; height: auto; margin-top: 8px; }
 </style></head><body>
 <img src="/stream" alt="поток">
 </body></html>
-"""
+""".replace("__FRAME_W__", str(FRAME_WIDTH))
 
 PAGE = """<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><title>YOLOv8n</title>
 <style>
   body { margin: 0; background: #111; color: #eee; font: 14px sans-serif; text-align: center; }
-  #wrap { position: relative; display: inline-block; margin-top: 12px; }
-  video, canvas { display: block; max-width: 100vw; }
-  canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #wrap { position: relative; display: inline-block; margin-top: 12px; width: __FRAME_W__px; max-width: 100vw; }
+  video { display: block; width: 100%; height: auto; }
+  canvas { display: block; position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 </style></head><body>
 <div id="wrap"><video id="v" autoplay playsinline muted></video><canvas id="c"></canvas></div>
 <p id="s">Запуск камеры...</p>
@@ -57,10 +68,10 @@ const v = document.getElementById('v'), c = document.getElementById('c'), s = do
 const grab = document.createElement('canvas');
 const ctx = c.getContext('2d');
 let frames = 0, scale = 1;
-const GRAB_W = 640, MIN_INTERVAL = 80;  // макс. ширина кадра и пауза между кадрами (мс)
+const GRAB_W = __FRAME_W__, MIN_INTERVAL = 80;  // ширина отправляемого кадра (всегда ровно такая) и пауза между кадрами (мс)
 
 async function loop() {
-  scale = Math.min(1, GRAB_W / v.videoWidth);
+  scale = GRAB_W / v.videoWidth;  // и уменьшаем, и увеличиваем, чтобы ширина была всегда GRAB_W
   grab.width = Math.round(v.videoWidth * scale); grab.height = Math.round(v.videoHeight * scale);
   grab.getContext('2d').drawImage(v, 0, 0, grab.width, grab.height);
   const blob = await new Promise(r => grab.toBlob(r, 'image/jpeg', __QUALITY__));
@@ -82,11 +93,14 @@ async function loop() {
 }
 
 function draw(objs) {
-  if (c.width !== v.videoWidth) { c.width = v.videoWidth; c.height = v.videoHeight; }
+  // холст имеет размер отправленного кадра (GRAB_W по ширине), рамки от сервера приходят в тех же координатах;
+  // на странице и видео, и холст показываются шириной GRAB_W (см. CSS)
+  const h = Math.round(v.videoHeight * scale);
+  if (c.width !== GRAB_W || c.height !== h) { c.width = GRAB_W; c.height = h; }
   ctx.clearRect(0, 0, c.width, c.height);
-  ctx.lineWidth = Math.max(2, c.width / 320); ctx.font = Math.max(14, c.width / 40) + 'px sans-serif';
+  ctx.lineWidth = 2; ctx.font = '16px sans-serif';
   for (const o of objs) {
-    const [x1, y1, x2, y2] = o.bbox.map(b => b / scale);
+    const [x1, y1, x2, y2] = o.bbox;
     const text = o.label + ' ' + (o.confidence * 100).toFixed(0) + '%';
     ctx.strokeStyle = '#00ff66'; ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
     const th = parseInt(ctx.font, 10) + 4, tw = ctx.measureText(text).width + 6;
@@ -100,7 +114,7 @@ navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { 
   v.onloadedmetadata = () => loop();
 }).catch(e => s.textContent = 'Нет доступа к камере: ' + e);
 </script></body></html>
-""".replace("__QUALITY__", str(JPEG_QUALITY))
+""".replace("__QUALITY__", str(JPEG_QUALITY)).replace("__FRAME_W__", str(FRAME_WIDTH))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -162,6 +176,7 @@ class Handler(BaseHTTPRequestHandler):
                     start, index = time.time(), 0
                     continue
 
+                frame = to_frame_width(frame)  # детекция и поток всегда шириной FRAME_WIDTH
                 t0 = time.time()
                 with lock:
                     objs = yolo.detect(session, frame)
@@ -170,9 +185,6 @@ class Handler(BaseHTTPRequestHandler):
                 cv2.putText(frame, f"{len(objs)} obj  {det_ms:.0f} ms", (10, 25),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
 
-                if frame.shape[1] > STREAM_MAX_WIDTH:  # рамки уже нарисованы; уменьшаем только то, что уходит в браузер
-                    k = STREAM_MAX_WIDTH / frame.shape[1]
-                    frame = cv2.resize(frame, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
                 ok, jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, STREAM_JPEG_QUALITY])
                 if not ok:
                     continue
@@ -190,6 +202,7 @@ class Handler(BaseHTTPRequestHandler):
         frame = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
         if frame is None:
             return self._send(400, b"bad image", "text/plain")
+        frame = to_frame_width(frame)  # рамки возвращаются в координатах кадра шириной FRAME_WIDTH (страница уже шлёт такой)
         t0 = time.time()
         with lock:  # время ожидания лока + инференса
             objs = yolo.detect(session, frame)

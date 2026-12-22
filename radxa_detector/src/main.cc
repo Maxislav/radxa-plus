@@ -16,10 +16,9 @@
 
 static const int FRAME_W = 416;
 static const int FRAME_H = 234;  // 16:9 (416x234)
-// Система координат приёмника (msposd-plus osd.c: DETECTION_SOURCE_WIDTH/HEIGHT).
-// Весь кадр 416x234 растягивается на 640x352.
-static const int OSD_W = 640;
-static const int OSD_H = 352;
+// Приёмник (msposd-plus osd.c, DETECTION_SCALE) ждёт x, y, width и height в долях кадра 0..1000:
+// 1000 = вся ширина или высота видео. Разрешение детектора значения не имеет.
+static const int SCALE = 1000;
 static const int READ_TIMEOUT_MS = 5000;
 static const int RECONNECT_DELAY_S = 2;
 
@@ -122,12 +121,19 @@ int main(int argc, char** argv)
             const object_detect_result& d = res.results[i];
             if (d.prop < conf) continue;
 
-            // рамка в координатах кадра 416x234 -> координаты приёмника 640x352
+            // рамка в пикселях кадра 416x234 -> доли кадра 0..1000 (округление к ближайшему)
             int l = clampi(d.box.left, 0, FRAME_W), r = clampi(d.box.right, 0, FRAME_W);
             int t = clampi(d.box.top, 0, FRAME_H), b = clampi(d.box.bottom, 0, FRAME_H);
-            int x = l * OSD_W / FRAME_W, y = t * OSD_H / FRAME_H;
-            int w = r * OSD_W / FRAME_W - x, h = b * OSD_H / FRAME_H - y;
-            if (w <= 0 || h <= 0) continue;  // приёмник отбрасывает всю датаграмму с нулевым размером
+            if (r <= l || b <= t) continue;  // пустая рамка
+            // x и y строго меньше 1000: при 1000 приёмник рамку не рисует
+            int x = clampi((l * SCALE + FRAME_W / 2) / FRAME_W, 0, SCALE - 1);
+            int y = clampi((t * SCALE + FRAME_H / 2) / FRAME_H, 0, SCALE - 1);
+            int w = (r * SCALE + FRAME_W / 2) / FRAME_W - x;
+            int h = (b * SCALE + FRAME_H / 2) / FRAME_H - y;
+            // width и height в диапазоне 1..1000 (0 или больше 1000: приёмник отбросит всю датаграмму);
+            // правый и нижний край не выходят за кадр
+            w = clampi(w, 1, SCALE - x);
+            h = clampi(h, 1, SCALE - y);
 
             DetectionItem it;
             it.x = (uint16_t)x;
@@ -138,7 +144,7 @@ int main(int argc, char** argv)
             it.confidence = (uint16_t)clampi((int)(d.prop * 1000.0f + 0.5f), 0, 1000);  // промилле
             items.push_back(it);
             if (verbose)
-                printf("#%u %s %.2f x=%d y=%d %dx%d\n", frame_id, coco_cls_to_name(d.cls_id), d.prop, x, y, w, h);
+                printf("#%u %s %.2f x=%d y=%d w=%d h=%d (доли кадра 0..1000)\n", frame_id, coco_cls_to_name(d.cls_id), d.prop, x, y, w, h);
         }
         if (!items.empty() && !sender.Send(items)) perror("sendto");
         frame_id++;
