@@ -3,6 +3,8 @@
 #define RTSP_SOURCE_H_
 
 #include <atomic>
+#include <deque>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -38,7 +40,11 @@ public:
     unsigned long long ArrivedFrames() const { return arrived_.load(); }
     unsigned long long PulledFrames() const { return pulled_; }
     // Вызывается из потока GStreamer (проба на входе appsink).
-    void NoteArrival();
+    void NoteArrival(GstBuffer* buf);
+    // Время обработки кадра в приёмнике: от выхода разобранного кадра H.264 (после h264parse) до готового RGB-кадра
+    // на входе appsink (аппаратное декодирование + масштабирование + конвертация), мс. -1: не удалось сопоставить.
+    void NoteParsed(GstBuffer* buf);
+    double LastDecodeMs() const { return last_dec_ms_; }
 
 private:
     std::string url_;
@@ -53,6 +59,9 @@ private:
     std::atomic<unsigned long long> arrived_{0};
     unsigned long long pulled_ = 0;
     double last_age_ms_ = 0;
+    std::atomic<double> last_dec_ms_{-1};
+    std::mutex parsed_mu_;
+    std::deque<std::pair<long long, long long>> parsed_;  // (PTS, время выхода из h264parse, нс)
 };
 
 #endif

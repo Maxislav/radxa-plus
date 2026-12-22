@@ -49,14 +49,37 @@ bool RtspSource::Open()
     arrived_ = 0;
     pulled_ = 0;
     last_arrival_ns_ = 0;
+    last_dec_ms_ = -1;
+    {
+        std::lock_guard<std::mutex> lk(parsed_mu_);
+        parsed_.clear();
+    }
+    {
+        // проба на выходе h264parse: момент, когда разобранный кадр H.264 передан декодеру
+        GstElement* parse = gst_bin_get_by_name(GST_BIN(pipeline_), "parse");
+        if (parse) {
+            GstPad* pad = gst_element_get_static_pad(parse, "src");
+            if (pad) {
+                gst_pad_add_probe(
+                    pad, GST_PAD_PROBE_TYPE_BUFFER,
+                    [](GstPad*, GstPadProbeInfo* info, gpointer self) -> GstPadProbeReturn {
+                        static_cast<RtspSource*>(self)->NoteParsed(GST_PAD_PROBE_INFO_BUFFER(info));
+                        return GST_PAD_PROBE_OK;
+                    },
+                    this, nullptr);
+                gst_object_unref(pad);
+            }
+            gst_object_unref(parse);
+        }
+    }
     if (sink_) {
         // проба на входе appsink: время и число пришедших кадров (чтобы видеть возраст и отброшенные)
         GstPad* sinkpad = gst_element_get_static_pad(sink_, "sink");
         if (sinkpad) {
             gst_pad_add_probe(
                 sinkpad, GST_PAD_PROBE_TYPE_BUFFER,
-                [](GstPad*, GstPadProbeInfo*, gpointer self) -> GstPadProbeReturn {
-                    static_cast<RtspSource*>(self)->NoteArrival();
+                [](GstPad*, GstPadProbeInfo* info, gpointer self) -> GstPadProbeReturn {
+                    static_cast<RtspSource*>(self)->NoteArrival(GST_PAD_PROBE_INFO_BUFFER(info));
                     return GST_PAD_PROBE_OK;
                 },
                 this, nullptr);
@@ -90,12 +113,39 @@ void RtspSource::Close()
     }
 }
 
-void RtspSource::NoteArrival()
+static long long MonoNs()
 {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    last_arrival_ns_ = (long long)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+    return (long long)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+
+void RtspSource::NoteParsed(GstBuffer* buf)
+{
+    if (!buf || !GST_BUFFER_PTS_IS_VALID(buf)) return;
+    std::lock_guard<std::mutex> lk(parsed_mu_);
+    parsed_.push_back(std::make_pair((long long)GST_BUFFER_PTS(buf), MonoNs()));
+    while (parsed_.size() > 128) parsed_.pop_front();
+}
+
+void RtspSource::NoteArrival(GstBuffer* buf)
+{
+    const long long now = MonoNs();
+    last_arrival_ns_ = now;
     arrived_++;
+    double dec = -1;
+    if (buf && GST_BUFFER_PTS_IS_VALID(buf)) {
+        const long long pts = (long long)GST_BUFFER_PTS(buf);
+        std::lock_guard<std::mutex> lk(parsed_mu_);
+        for (size_t i = 0; i < parsed_.size(); i++) {
+            if (parsed_[i].first == pts) {
+                dec = (now - parsed_[i].second) / 1e6;
+                parsed_.erase(parsed_.begin(), parsed_.begin() + i + 1);  // более ранние кадры уже отброшены или обработаны
+                break;
+            }
+        }
+    }
+    last_dec_ms_ = dec;
 }
 
 bool RtspSource::Read(image_buffer_t* img, int timeout_ms)

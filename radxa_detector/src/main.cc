@@ -216,7 +216,37 @@ int main(int argc, char** argv)
     long long prev_pts = -1, first_pts = -1;
     unsigned long long trace_arr0 = 0, trace_pull0 = 0;
     unsigned long long conn_id = 0, trace_frames = 0, trace_boxes = 0, trace_dgrams = 0;
-    std::vector<double> tr_gap, tr_infer, tr_send, tr_ptsgap, tr_wait, tr_age;
+    std::vector<double> tr_gap, tr_infer, tr_send, tr_ptsgap, tr_wait, tr_age, tr_dec, tr_total;
+
+
+    // Итоговая сводка трассировки: вызывается в конце окна, при обрыве потока и при остановке программы
+    // (раньше при обрыве внутри окна сводка терялась).
+    auto finish_trace = [&](const char* reason) {
+        if (!trace_active) return;
+        const double dur = (last_frame_time - trace_start) / 1000.0;
+        const double med_src = Percentile(tr_ptsgap, 0.5);  // типичный интервал кадров источника (PTS)
+        const double src_frames = (prev_pts >= 0 && first_pts >= 0 && med_src > 0) ? (prev_pts - first_pts) / 1e6 / med_src + 1 : 0;
+        const unsigned long long arr = source.ArrivedFrames() - trace_arr0, pul = source.PulledFrames() - trace_pull0;
+        LOGI("ТРАССИРОВКА (%s): подключение #%llu, %.1f с, кадров %llu = %.1f к/с", reason, conn_id, dur, trace_frames,
+             dur > 0 ? trace_frames / dur : 0.0);
+        LOGI("ТРАССИРОВКА   ДЕКОДИРОВАНИЕ H.264 (аппаратный декодер + масштаб + RGB), мс: p50 %.1f / p95 %.1f / p99 %.1f / макс %.1f (кадров %zu)",
+             Percentile(tr_dec, 0.5), Percentile(tr_dec, 0.95), Percentile(tr_dec, 0.99), Percentile(tr_dec, 1.0), tr_dec.size());
+        LOGI("ТРАССИРОВКА   РАСПОЗНАВАНИЕ (подготовка + NPU + постобработка), мс: p50 %.1f / p95 %.1f / p99 %.1f / макс %.1f (кадров %zu)",
+             Percentile(tr_infer, 0.5), Percentile(tr_infer, 0.95), Percentile(tr_infer, 0.99), Percentile(tr_infer, 1.0), tr_infer.size());
+        LOGI("ТРАССИРОВКА   сумма на плате (декодирование + возраст кадра + распознавание + отправка), мс: p50 %.1f / p95 %.1f / макс %.1f",
+             Percentile(tr_total, 0.5), Percentile(tr_total, 0.95), Percentile(tr_total, 1.0));
+        LOGI("ТРАССИРОВКА   интервал между принятыми кадрами p50 %.0f / p95 %.0f / макс %.0f мс; ожидание кадра p50 %.1f / p95 %.1f мс; "
+             "возраст взятого кадра p50 %.1f / p95 %.1f / макс %.1f мс", Percentile(tr_gap, 0.5), Percentile(tr_gap, 0.95),
+             Percentile(tr_gap, 1.0), Percentile(tr_wait, 0.5), Percentile(tr_wait, 0.95), Percentile(tr_age, 0.5),
+             Percentile(tr_age, 0.95), Percentile(tr_age, 1.0));
+        LOGI("ТРАССИРОВКА   в приёмник дошло %llu кадров (%.1f к/с после декодера), взято в обработку %llu, отброшено как устаревшие %llu (%.1f%%); "
+             "по PTS источника ~%.0f кадров; отправка UDP p50 %.2f / макс %.2f мс; рамок %llu (%.2f на кадр)", arr,
+             dur > 0 ? arr / dur : 0.0, pul, arr - pul, arr ? 100.0 * (arr - pul) / arr : 0.0, src_frames, Percentile(tr_send, 0.5),
+             Percentile(tr_send, 1.0), trace_boxes, trace_frames ? (double)trace_boxes / trace_frames : 0.0);
+        if (trace) { fclose(trace); trace = nullptr; }
+        trace_active = false;
+        LOGI("трассировка завершена (%s), подробный CSV: logs/trace.csv; включится снова при следующем подключении", reason);
+    };
 
     while (!g_stop) {
         const double now = NowMs();
@@ -259,14 +289,15 @@ int main(int argc, char** argv)
         image_buffer_t img;
         read_start = NowMs();
         if (!source.Read(&img, READ_TIMEOUT_MS)) {
+            finish_trace(g_stop ? "программа остановлена" : "поток оборвался");
             if (g_stop) break;
             reconnects++;
             if (first_frame)
                 LOGE("кадров нет %.1f с после подключения: камера недоступна, неверный путь/логин/пароль или не H.264. "
                      "Переподключение через %d с (попытка %llu)", (NowMs() - open_time) / 1000.0, RECONNECT_DELAY_S, reconnects);
             else
-                LOGE("поток оборвался: кадров нет %.1f с (последний кадр %.1f с назад). Переподключение через %d с (попытка %llu)",
-                     READ_TIMEOUT_MS / 1000.0, (NowMs() - last_frame_time) / 1000.0, RECONNECT_DELAY_S, reconnects);
+                LOGE("поток оборвался: новых кадров нет %.1f с (последний кадр %.1f с назад). Переподключение через %d с (попытка %llu)",
+                     (NowMs() - read_start) / 1000.0, (NowMs() - last_frame_time) / 1000.0, RECONNECT_DELAY_S, reconnects);
             source.Close();
             opened = false;
             sleep(RECONNECT_DELAY_S);
@@ -288,14 +319,14 @@ int main(int argc, char** argv)
                 const bool fresh = stat(path.c_str(), &st) != 0 || st.st_size == 0;
                 trace = fopen(path.c_str(), "a");
                 if (trace) {
-                    if (fresh)
-                        fputs("wall_time;conn;frame;recv_gap_ms;pts_gap_ms;wait_ms;age_ms;infer_ms;send_ms;objects;boxes_sent;arrived;dropped\n", trace);
+                    (void)fresh;  // заголовок в начале каждого окна: формат мог измениться между версиями программы
+                    fputs("wall_time;conn;frame;recv_gap_ms;pts_gap_ms;wait_ms;age_ms;dec_ms;infer_ms;send_ms;objects;boxes_sent;arrived;dropped\n", trace);
                     trace_active = true;
                     trace_start = last_frame_time;
                     prev_recv = 0;
                     prev_pts = first_pts = -1;
                     trace_frames = trace_boxes = trace_dgrams = 0;
-                    tr_gap.clear(); tr_infer.clear(); tr_send.clear(); tr_ptsgap.clear(); tr_wait.clear(); tr_age.clear();
+                    tr_gap.clear(); tr_infer.clear(); tr_send.clear(); tr_ptsgap.clear(); tr_wait.clear(); tr_age.clear(); tr_dec.clear(); tr_total.clear();
                     trace_arr0 = source.ArrivedFrames(); trace_pull0 = source.PulledFrames();
                     LOGI("трассировка скорости включена на %d с: подробности в %s", cfg.trace_s, path.c_str());
                 } else {
@@ -362,8 +393,8 @@ int main(int argc, char** argv)
                 localtime_r(&ts.tv_sec, &tmv);
                 char stamp[40];
                 strftime(stamp, sizeof(stamp), "%H:%M:%S", &tmv);
-                fprintf(trace, "%s.%03ld;%llu;%u;%.1f;%.1f;%.1f;%.1f;%.1f;%.2f;%d;%zu;%llu;%llu\n", stamp, ts.tv_nsec / 1000000L, conn_id,
-                        frame_id, gap, pts_gap, wait_ms, source.LastAgeMs(), infer_ms, send_ms, res.count, items.size(),
+                fprintf(trace, "%s.%03ld;%llu;%u;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f;%.2f;%d;%zu;%llu;%llu\n", stamp, ts.tv_nsec / 1000000L, conn_id,
+                        frame_id, gap, pts_gap, wait_ms, source.LastAgeMs(), source.LastDecodeMs(), infer_ms, send_ms, res.count, items.size(),
                         source.ArrivedFrames() - trace_arr0, (source.ArrivedFrames() - trace_arr0) - (source.PulledFrames() - trace_pull0));
             }
             trace_frames++;
@@ -372,37 +403,17 @@ int main(int argc, char** argv)
             if (pts_gap > 0) tr_ptsgap.push_back(pts_gap);
             tr_wait.push_back(wait_ms);
             tr_age.push_back(source.LastAgeMs());
+            if (source.LastDecodeMs() >= 0) tr_dec.push_back(source.LastDecodeMs());
             tr_infer.push_back(infer_ms);
+            if (source.LastDecodeMs() >= 0) tr_total.push_back(source.LastDecodeMs() + source.LastAgeMs() + infer_ms + send_ms);
             tr_send.push_back(send_ms);
 
-            if (NowMs() - trace_start >= cfg.trace_s * 1000.0) {
-                const double dur = (last_frame_time - trace_start) / 1000.0;
-                const double med_src = Percentile(tr_ptsgap, 0.5);  // типичный интервал кадров источника (PTS)
-                const double src_frames = (pts >= 0 && first_pts >= 0 && med_src > 0) ? (pts - first_pts) / 1e6 / med_src + 1 : 0;
-                LOGI("ТРАССИРОВКА за %.0f с (подключение #%llu): принято и обработано кадров %llu = %.1f к/с; "
-                     "интервал между кадрами p50 %.0f / p95 %.0f / макс %.0f мс", dur, conn_id, trace_frames,
-                     dur > 0 ? trace_frames / dur : 0.0, Percentile(tr_gap, 0.5), Percentile(tr_gap, 0.95), Percentile(tr_gap, 1.0));
-                LOGI("ТРАССИРОВКА: кадров источника по PTS ~%.0f (%.1f к/с, интервал p50 %.1f мс), пропущено (drop) ~%.0f; "
-                     "ожидание кадра p50 %.0f / p95 %.0f мс", src_frames, dur > 0 ? src_frames / dur : 0.0, med_src,
-                     src_frames > trace_frames ? src_frames - trace_frames : 0.0, Percentile(tr_wait, 0.5), Percentile(tr_wait, 0.95));
-                {
-                    const unsigned long long arr = source.ArrivedFrames() - trace_arr0, pul = source.PulledFrames() - trace_pull0;
-                    LOGI("ТРАССИРОВКА: в приёмник дошло %llu кадров (%.1f к/с после декодера), взято в обработку %llu, отброшено как устаревшие %llu (%.0f%%); "
-                         "возраст взятого кадра p50 %.0f / p95 %.0f / макс %.0f мс", arr, dur > 0 ? arr / dur : 0.0, pul, arr - pul,
-                         arr ? 100.0 * (arr - pul) / arr : 0.0, Percentile(tr_age, 0.5), Percentile(tr_age, 0.95), Percentile(tr_age, 1.0));
-                }
-                LOGI("ТРАССИРОВКА: инференс (подготовка + NPU + постобработка) p50 %.1f / p95 %.1f / макс %.1f мс; "
-                     "отправка UDP p50 %.2f / макс %.2f мс; рамок отправлено %llu (%.1f на кадр)", Percentile(tr_infer, 0.5),
-                     Percentile(tr_infer, 0.95), Percentile(tr_infer, 1.0), Percentile(tr_send, 0.5), Percentile(tr_send, 1.0),
-                     trace_boxes, trace_frames ? (double)trace_boxes / trace_frames : 0.0);
-                if (trace) { fclose(trace); trace = nullptr; }
-                trace_active = false;
-                LOGI("трассировка завершена (окно %d с), подробный CSV: logs/trace.csv; включится снова при следующем подключении", cfg.trace_s);
-            }
+            if (NowMs() - trace_start >= cfg.trace_s * 1000.0) finish_trace("окно закончилось");
         }
         frame_id++;
     }
 
+    finish_trace("программа остановлена");
     if (trace) fclose(trace);
     LOGI("остановка: кадров %llu, рамок отправлено %llu в %llu датаграммах, ошибок UDP %llu, переподключений %llu",
          total_frames, total_boxes, total_dgrams, send_errors, reconnects);
